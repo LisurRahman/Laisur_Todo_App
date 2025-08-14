@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Laisur Todo App</title>
+  <link rel="stylesheet" href="/static/todo.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+</head>
+
+<body>
+  <div class="container">
+    <header class="app-header">
+      <h1><i class="fas fa-tasks"></i> Laisur Todo</h1>
+      <div class="header-controls">
+        <button id="darkModeToggle" onclick="toggleDarkMode()" title="Toggle Dark Mode">
+          <i class="fas fa-moon"></i>
+        </button>
+        <button id="filterToggle" onclick="toggleFilters()" title="Show/Hide Filters">
+          <i class="fas fa-filter"></i>
+        </button>
+        <button onclick="logout()" class="logout-btn" title="Logout">
+          <i class="fas fa-sign-out-alt"></i>
+        </button>
+      </div>
+    </header>
+
+    <!-- Task Input Section -->
+    <div class="task-input-section">
+      <div class="input-group">
+        <input type="text" id="taskInput" placeholder="What needs to be done?" autocomplete="off" onkeypress="handleTaskKeyPress(event)">
+        <div class="task-options">
+          <select id="categorySelect">
+            <option value="">Select Category</option>
+            <option value="work">💼 Work</option>
+            <option value="personal">👤 Personal</option>
+            <option value="shopping">🛒 Shopping</option>
+            <option value="health">🏥 Health</option>
+            <option value="learning">📚 Learning</option>
+            <option value="other">📌 Other</option>
+          </select>
+          <select id="prioritySelect">
+            <option value="medium">🟡 Medium Priority</option>
+            <option value="high">🔴 High Priority</option>
+            <option value="low">🟢 Low Priority</option>
+          </select>
+          <input type="date" id="dueDateInput">
+        </div>
+        <div class="subtask-input">
+          <input type="text" id="subtaskInput" placeholder="Add subtask (optional)" autocomplete="off" onkeypress="handleSubtaskKeyPress(event)">
+          <button type="button" onclick="addSubtask()" class="add-subtask-btn">
+            <i class="fas fa-plus"></i>
+          </button>
+        </div>
+        <div id="subtasksList" class="subtasks-list"></div>
+        <button id="saveButton" onclick="saveTask()" class="save-btn">
+          <i class="fas fa-plus"></i> Add Task
+        </button>
+      </div>
+    </div>
+
+    <!-- Filters Section -->
+    <div id="filtersSection" class="filters-section" style="display: none;">
+      <div class="filter-controls">
+        <select id="statusFilter">
+          <option value="">All Statuses</option>
+          <option value="todo">📋 Todo</option>
+          <option value="in-progress">🔄 In Progress</option>
+          <option value="done">✅ Done</option>
+        </select>
+        <select id="categoryFilter">
+          <option value="">All Categories</option>
+          <option value="work">💼 Work</option>
+          <option value="personal">👤 Personal</option>
+          <option value="shopping">🛒 Shopping</option>
+          <option value="health">🏥 Health</option>
+          <option value="learning">📚 Learning</option>
+          <option value="other">📌 Other</option>
+        </select>
+        <select id="priorityFilter">
+          <option value="">All Priorities</option>
+          <option value="high">🔴 High</option>
+          <option value="medium">🟡 Medium</option>
+          <option value="low">🟢 Low</option>
+        </select>
+        <input type="text" id="searchInput" placeholder="Search tasks..." onkeyup="filterTasks()">
+        <button onclick="clearFilters()" class="clear-filters-btn">Clear Filters</button>
+      </div>
+    </div>
+
+    <!-- Task Statistics -->
+    <div class="task-stats">
+      <div class="stat-item">
+        <span class="stat-number" id="totalTasks">0</span>
+        <span class="stat-label">Total</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-number" id="completedTasks">0</span>
+        <span class="stat-label">Completed</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-number" id="pendingTasks">0</span>
+        <span class="stat-label">Pending</span>
+      </div>
+      <div class="stat-item">
+        <span class="stat-number" id="overdueTasks">0</span>
+        <span class="stat-label">Overdue</span>
+      </div>
+    </div>
+
+    <!-- Task List -->
+    <div class="task-list-container">
+      <ul id="taskList" class="task-list"></ul>
+    </div>
+  </div>
+
+  <script>
+    let currentSubtasks = [];
+    let allTasks = [];
+    let filteredTasks = [];
+
+    // Initialize the app
+    window.onload = function() {
+      loadTasks();
+      updateStats();
+    };
+
+    // Add subtask to the current task
+    function addSubtask() {
+      const subtaskInput = document.getElementById('subtaskInput');
+      const subtaskText = subtaskInput.value.trim();
+      
+      if (subtaskText) {
+        currentSubtasks.push({
+          id: Date.now(),
+          text: subtaskText,
+          completed: false
+        });
+        subtaskInput.value = '';
+        renderSubtasks();
+      }
+    }
+
+    // Handle Enter key press for subtask input
+    function handleSubtaskKeyPress(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        addSubtask();
+      }
+    }
+
+    // Handle Enter key press for main task input
+    function handleTaskKeyPress(event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        saveTask();
+      }
+    }
+
+    // Remove subtask
+    function removeSubtask(subtaskId) {
+      currentSubtasks = currentSubtasks.filter(st => st.id !== subtaskId);
+      renderSubtasks();
+    }
+
+    // Toggle subtask completion
+    function toggleSubtask(subtaskId) {
+      const subtask = currentSubtasks.find(st => st.id === subtaskId);
+      if (subtask) {
+        subtask.completed = !subtask.completed;
+        renderSubtasks();
+      }
+    }
+
+    // Render subtasks list
+    function renderSubtasks() {
+      const subtasksList = document.getElementById('subtasksList');
+      subtasksList.innerHTML = '';
+      
+      currentSubtasks.forEach(subtask => {
+        const subtaskDiv = document.createElement('div');
+        subtaskDiv.className = 'subtask-item';
+        subtaskDiv.innerHTML = `
+          <input type="checkbox" ${subtask.completed ? 'checked' : ''} 
+                 onclick="toggleSubtask(${subtask.id})">
+          <span class="${subtask.completed ? 'completed' : ''}">${subtask.text}</span>
+          <button onclick="removeSubtask(${subtask.id})" class="remove-subtask-btn">
+            <i class="fas fa-times"></i>
+          </button>
+        `;
+        subtasksList.appendChild(subtaskDiv);
+      });
+    }
+
+    // Save new task
+    async function saveTask() {
+      const taskInput = document.getElementById('taskInput');
+      const categorySelect = document.getElementById('categorySelect');
+      const prioritySelect = document.getElementById('prioritySelect');
+      const dueDateInput = document.getElementById('dueDateInput');
+      
+      const task = taskInput.value.trim();
+      const category = categorySelect.value;
+      const priority = prioritySelect.value;
+      const dueDate = dueDateInput.value;
+      
+      if (!task) {
+        alert('Please enter a task description');
+        return;
+      }
+      
+      if (!category) {
+        alert('Please select a category');
+        return;
+      }
+
+      const taskData = {
+        task: task,
+        category: category,
+        priority: priority,
+        dueDate: dueDate,
+        status: 'todo',
+        subtasks: currentSubtasks,
+        createdAt: new Date().toISOString(),
+        completed: false
+      };
+
+      try {
+        const response = await fetch('/add', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(taskData)
+        });
+
+        if (response.ok) {
+          const result = await response.json();
+          taskInput.value = '';
+          categorySelect.value = '';
+          prioritySelect.selectedIndex = 0; // Reset to first option (medium)
+          dueDateInput.value = '';
+          currentSubtasks = [];
+          renderSubtasks();
+          loadTasks();
+        } else {
+          const error = await response.json();
+          alert(`Error: ${error.error || 'Failed to save task'}`);
+        }
+      } catch (error) {
+        console.error('Error saving task:', error);
+        alert('Error saving task. Please try again.');
+      }
+    }
+
+    // Load all tasks
+    async function loadTasks() {
+      try {
+        const response = await fetch('/tasks');
+        if (response.ok) {
+          const tasks = await response.json();
+          allTasks = tasks;
+          filteredTasks = [...tasks];
+          renderTasks();
+          updateStats();
+        } else {
+          console.error('Failed to load tasks');
+        }
+      } catch (error) {
+        console.error('Error loading tasks:', error);
+      }
+    }
+
+    // Render tasks
+    function renderTasks() {
+      const taskList = document.getElementById('taskList');
+      taskList.innerHTML = '';
+
+      if (filteredTasks.length === 0) {
+        taskList.innerHTML = '<li class="no-tasks">No tasks found. Create your first task above!</li>';
+        return;
+      }
+
+      filteredTasks.forEach(task => {
+        const li = document.createElement('li');
+        li.className = `task-item priority-${task.priority} ${task.status}`;
+        
+        const isOverdue = task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done';
+        const dueDateClass = isOverdue ? 'overdue' : '';
+        
+        li.innerHTML = `
+          <div class="task-header">
+            <div class="task-status">
+              <select onchange="updateTaskStatus(${task.id}, this.value)" class="status-select">
+                <option value="todo" ${task.status === 'todo' ? 'selected' : ''}>📋 Todo</option>
+                <option value="in-progress" ${task.status === 'in-progress' ? 'selected' : ''}>🔄 In Progress</option>
+                <option value="done" ${task.status === 'done' ? 'selected' : ''}>✅ Done</option>
+              </select>
+            </div>
+            <div class="task-priority">
+              <span class="priority-badge priority-${task.priority}">
+                ${getPriorityIcon(task.priority)} ${task.priority.toUpperCase()}
+              </span>
+            </div>
+          </div>
+          
+          <div class="task-content">
+            <div class="task-main">
+              <span class="task-text ${task.status === 'done' ? 'completed' : ''}" 
+                    contenteditable="${task.status !== 'done'}" 
+                    onblur="editTask(${task.id}, this.innerText)">
+                ${task.task}
+              </span>
+              <div class="task-meta">
+                <span class="category-badge">${getCategoryIcon(task.category)} ${task.category}</span>
+                ${task.dueDate ? `<span class="due-date ${dueDateClass}">📅 ${formatDate(task.dueDate)}</span>` : ''}
+                ${task.subtasks && task.subtasks.length > 0 ? 
+                  `<span class="subtasks-count">📋 ${task.subtasks.filter(st => st.completed).length}/${task.subtasks.length}</span>` : ''}
+              </div>
+            </div>
+            
+            <div class="task-actions">
+              <button onclick="toggleSubtasks(${task.id})" class="action-btn" title="Toggle Subtasks">
+                <i class="fas fa-list"></i>
+              </button>
+              <button onclick="deleteTask(${task.id})" class="action-btn delete-btn" title="Delete Task">
+                <i class="fas fa-trash"></i>
+              </button>
+            </div>
+          </div>
+          
+          ${task.subtasks && task.subtasks.length > 0 ? `
+            <div class="subtasks-container" id="subtasks-${task.id}" style="display: none;">
+              <ul class="subtasks-list">
+                ${task.subtasks.map(subtask => `
+                  <li class="subtask-item ${subtask.completed ? 'completed' : ''}">
+                    <input type="checkbox" ${subtask.completed ? 'checked' : ''} 
+                           onclick="toggleTaskSubtask(${task.id}, ${subtask.id})">
+                    <span>${subtask.text}</span>
+                  </li>
+                `).join('')}
+              </ul>
+            </div>
+          ` : ''}
+        `;
+        
+        taskList.appendChild(li);
+      });
+    }
+
+    // Toggle subtasks visibility
+    function toggleSubtasks(taskId) {
+      const subtasksContainer = document.getElementById(`subtasks-${taskId}`);
+      if (subtasksContainer) {
+        subtasksContainer.style.display = subtasksContainer.style.display === 'none' ? 'block' : 'none';
+      }
+    }
+
+    // Update task status
+    async function updateTaskStatus(taskId, newStatus) {
+      try {
+        const response = await fetch(`/edit/${taskId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: newStatus })
+        });
+        
+        if (response.ok) {
+          loadTasks();
+        } else {
+          const error = await response.json();
+          alert(`Error: ${error.error || 'Failed to update status'}`);
+        }
+      } catch (error) {
+        console.error('Error updating task status:', error);
+        alert('Error updating task status. Please try again.');
+      }
+    }
+
+    // Toggle subtask completion
+    async function toggleTaskSubtask(taskId, subtaskId) {
+      try {
+        const response = await fetch(`/edit/${taskId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ toggleSubtask: subtaskId })
+        });
+        
+        if (response.ok) {
+          loadTasks();
+        } else {
+          const error = await response.json();
+          alert(`Error: ${error.error || 'Failed to toggle subtask'}`);
+        }
+      } catch (error) {
+        console.error('Error toggling subtask:', error);
+        alert('Error updating subtask. Please try again.');
+      }
+    }
+
+    // Edit task
+    async function editTask(taskId, newText) {
+      try {
+        const response = await fetch(`/edit/${taskId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ new_task: newText })
+        });
+        
+        if (response.ok) {
+          loadTasks();
+        } else {
+          const error = await response.json();
+          alert(`Error: ${error.error || 'Failed to edit task'}`);
+        }
+      } catch (error) {
+        console.error('Error editing task:', error);
+        alert('Error editing task. Please try again.');
+      }
+    }
+
+    // Delete task
+    async function deleteTask(taskId) {
+      if (confirm('Are you sure you want to delete this task?')) {
+        try {
+          const response = await fetch(`/delete/${taskId}`, { method: 'DELETE' });
+          
+          if (response.ok) {
+            loadTasks();
+          } else {
+            const error = await response.json();
+            alert(`Error: ${error.error || 'Failed to delete task'}`);
+          }
+        } catch (error) {
+          console.error('Error deleting task:', error);
+          alert('Error deleting task. Please try again.');
+        }
+      }
+    }
+
+    // Filter tasks
+    function filterTasks() {
+      const statusFilter = document.getElementById('statusFilter').value;
+      const categoryFilter = document.getElementById('categoryFilter').value;
+      const priorityFilter = document.getElementById('priorityFilter').value;
+      const searchQuery = document.getElementById('searchInput').value.toLowerCase();
+
+      filteredTasks = allTasks.filter(task => {
+        const matchesStatus = !statusFilter || task.status === statusFilter;
+        const matchesCategory = !categoryFilter || task.category === categoryFilter;
+        const matchesPriority = !priorityFilter || task.priority === priorityFilter;
+        const matchesSearch = !searchQuery || 
+          task.task.toLowerCase().includes(searchQuery) ||
+          task.category.toLowerCase().includes(searchQuery);
+
+        return matchesStatus && matchesCategory && matchesPriority && matchesSearch;
+      });
+
+      renderTasks();
+    }
+
+    // Clear all filters
+    function clearFilters() {
+      document.getElementById('statusFilter').value = '';
+      document.getElementById('categoryFilter').value = '';
+      document.getElementById('priorityFilter').value = '';
+      document.getElementById('searchInput').value = '';
+      filteredTasks = [...allTasks];
+      renderTasks();
+    }
+
+    // Toggle filters section
+    function toggleFilters() {
+      const filtersSection = document.getElementById('filtersSection');
+      filtersSection.style.display = filtersSection.style.display === 'none' ? 'block' : 'none';
+    }
+
+    // Update statistics
+    function updateStats() {
+      const total = allTasks.length;
+      const completed = allTasks.filter(task => task.status === 'done').length;
+      const pending = total - completed;
+      const overdue = allTasks.filter(task => 
+        task.dueDate && new Date(task.dueDate) < new Date() && task.status !== 'done'
+      ).length;
+
+      document.getElementById('totalTasks').textContent = total;
+      document.getElementById('completedTasks').textContent = completed;
+      document.getElementById('pendingTasks').textContent = pending;
+      document.getElementById('overdueTasks').textContent = overdue;
+    }
+
+    // Toggle dark mode
+    function toggleDarkMode() {
+      document.body.classList.toggle('dark');
+      const icon = document.querySelector('#darkModeToggle i');
+      if (document.body.classList.contains('dark')) {
+        icon.className = 'fas fa-sun';
+      } else {
+        icon.className = 'fas fa-moon';
+      }
+    }
+
+    // Logout function
+    function logout() {
+      if (confirm('Are you sure you want to logout?')) {
+        window.location.href = '/logout';
+      }
+    }
+
+    // Utility functions
+    function getPriorityIcon(priority) {
+      const icons = {
+        high: '🔴',
+        medium: '🟡',
+        low: '🟢'
+      };
+      return icons[priority] || '🟡';
+    }
+
+    function getCategoryIcon(category) {
+      const icons = {
+        work: '💼',
+        personal: '👤',
+        shopping: '🛒',
+        health: '🏥',
+        learning: '📚',
+        other: '📌'
+      };
+      return icons[category] || '📌';
+    }
+
+    function formatDate(dateString) {
+      const date = new Date(dateString);
+      return date.toLocaleDateString();
+    }
+
+    // Add event listeners for filters
+    document.addEventListener('DOMContentLoaded', function() {
+      document.getElementById('statusFilter').addEventListener('change', filterTasks);
+      document.getElementById('categoryFilter').addEventListener('change', filterTasks);
+      document.getElementById('priorityFilter').addEventListener('change', filterTasks);
+    });
+  </script>
+</body>
+</html>
