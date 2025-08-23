@@ -5,7 +5,7 @@ from datetime import datetime
 import os
 
 app = Flask(__name__)
-app.secret_key = "your_secret_key_here_change_in_production"
+app.secret_key = os.environ.get('SECRET_KEY')
 
 def init_db():
     conn = sqlite3.connect('todo.db')
